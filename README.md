@@ -32,6 +32,10 @@ pip install -e .
 journal-review-queue demo --out demo_data
 ```
 
+## Demo output
+
+`docs/demo` holds the output of `journal-review-queue demo --out docs/demo`: the synthetic input files, the reports, and `demo_output.txt` with what the command prints. All names and numbers are invented.
+
 ## Run on your file
 
 ```
@@ -47,11 +51,17 @@ Output:
 - `review_queue.csv`: flagged lines, riskiest first, with rule points, anomaly score, risk score and reasons
 - `summary.md`: counts and the top lines
 
+## Known limits
+
+- Rule weights and thresholds are starting values. Tune them on your own closed periods.
+- The anomaly score marks unusual lines, not wrong lines. Every flag still needs a reviewer.
+- It is a review aid. It does not replace journal approval controls.
+
 ## Tests
 
 ```
-pip install -e ".[test]"
-pytest
+pip install -r requirements-dev.txt
+python -m pytest -q
 ```
 
 ## Notes

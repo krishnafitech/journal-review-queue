@@ -2,4 +2,4 @@
 from .core import Settings, review_queue, summarize
 
 __all__ = ["Settings", "review_queue", "summarize"]
-__version__ = "0.1.0"
+__version__ = "1.0.0"

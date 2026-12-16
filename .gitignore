@@ -9,3 +9,4 @@ outputs/
 demo_data/
 reports/
 .DS_Store
+out/
