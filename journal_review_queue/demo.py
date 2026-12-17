@@ -13,7 +13,7 @@ def synthetic_data(seed=3, n_journals=750):
     rows = []
     for j in range(n_journals):
         jid = f"JE-{10000 + j}"
-        acct = rng.choice(ACCOUNTS[2:])
+        acct = rng.choice(ACCOUNTS[2:-1])  # the offset account is 2100, so never pick it here
         amt = float(np.round(rng.lognormal(10, 0.9), 2))
         date = rng.choice(days)
         src = rng.choice(["Integration", "Manual"], p=[0.7, 0.3])

@@ -100,3 +100,8 @@ def test_legacy_settings_reproduce_1_0_0_rules():
     rows = [line(Journal_ID=f"JE-{i}", Source="Integration", Amount=150000.0) for i in range(3)]
     old = Settings(weekend_manual_only=False, duplicate_manual_only=False, duplicate_max_group=0)
     assert rule_flags(pd.DataFrame(rows), old)["possible_duplicate"].all()
+
+
+def test_demo_journals_use_two_different_accounts():
+    df = synthetic_data()
+    assert (df.groupby("Journal_ID")["Ledger_Account"].nunique() == 2).all()
