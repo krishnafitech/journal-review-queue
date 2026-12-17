@@ -27,10 +27,19 @@ def synthetic_data(seed=3, n_journals=750):
     df["Planted"] = ""
 
     def plant(jid, label, **values):
-        mask = (df["Journal_ID"] == jid) & (df["Line"] == 1)
+        # Change the whole journal so it still balances: the account and amount go on line 1,
+        # the offsetting amount on line 2, and date, source, users and memo on both lines.
+        journal = df["Journal_ID"] == jid
+        line1 = journal & (df["Line"] == 1)
         for k, v in values.items():
-            df.loc[mask, k] = v
-        df.loc[mask, "Planted"] = label
+            if k == "Ledger_Account":
+                df.loc[line1, k] = v
+            elif k == "Amount":
+                df.loc[line1, k] = v
+                df.loc[journal & (df["Line"] == 2), k] = -v
+            else:
+                df.loc[journal, k] = v
+        df.loc[line1, "Planted"] = label
 
     targets = [f"JE-{10000 + j}" for j in rng.choice(n_journals, 16, replace=False)]
     plant(targets[0], "self approved revenue at period end", Ledger_Account="4000 Revenue", Source="Manual",

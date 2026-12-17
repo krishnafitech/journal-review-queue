@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "journal-review-queue"
-version = "1.0.0"
+version = "1.1.0"
 description = "Rank journal lines for review with plain reasons and an anomaly score"
 readme = "README.md"
 license = { text = "MIT" }

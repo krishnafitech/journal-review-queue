@@ -42,8 +42,12 @@ class Settings:
     round_unit: float = 10_000
     round_min: float = 100_000
     large_manual_quantile: float = 0.99
-    anomaly_share: float = 0.02
-    anomaly_points: float = 2.0
+    anomaly_share: float = 0.05       # share of lines the Isolation Forest marks as unusual
+    anomaly_points: float = 1.0       # added when the line is in the most unusual anomaly_share
+    anomaly_weight: float = 0.0       # plus this many points times the 0-1 anomaly score
+    weekend_manual_only: bool = True  # automated weekend batch runs are not flagged
+    duplicate_manual_only: bool = True  # a duplicate needs at least one manual line in the group
+    duplicate_max_group: int = 2      # more identical journals than this is a recurring batch
     seed: int = 0
 
 
@@ -65,6 +69,15 @@ def rule_flags(df, s):
 
     dup_key = ["Ledger_Account", "Amount", "Posted_Date"]
     journals_per_key = d.groupby(dup_key)["Journal_ID"].transform("nunique")
+    manual_in_group = manual.groupby([d[k] for k in dup_key]).transform("any")
+    duplicate = journals_per_key > 1
+    if s.duplicate_max_group:
+        duplicate &= journals_per_key <= s.duplicate_max_group
+    if s.duplicate_manual_only:
+        duplicate &= manual_in_group
+    weekend = date.dt.day_of_week >= 5
+    if s.weekend_manual_only:
+        weekend &= manual
 
     manual_amounts = amount[manual]
     large_cut = manual_amounts.quantile(s.large_manual_quantile) if len(manual_amounts) else np.inf
@@ -73,9 +86,9 @@ def rule_flags(df, s):
     return pd.DataFrame({
         "self_approved": (d["Created_By"] == d["Approved_By"]) & manual,
         "period_end_manual_revenue": manual & revenue & (bdays_left < s.period_end_days),
-        "possible_duplicate": journals_per_key > 1,
+        "possible_duplicate": duplicate,
         "large_manual": manual & (amount > large_cut),
-        "weekend_posting": date.dt.day_of_week >= 5,
+        "weekend_posting": weekend,
         "round_amount": (amount >= s.round_min) & (np.mod(amount, s.round_unit) == 0),
         "missing_memo": memo == "",
     }, index=d.index)
@@ -125,7 +138,7 @@ def review_queue(journals, settings=None):
         reasons.append("; ".join(parts))
     d["Rule_Points"] = points
     d["Anomaly_Score"] = score.round(3)
-    d["Risk_Score"] = (points + s.anomaly_points * outlier).round(2)
+    d["Risk_Score"] = (points + s.anomaly_points * outlier + s.anomaly_weight * score).round(2)
     d["Reasons"] = reasons
     d["Flag_Count"] = flags.sum(axis=1) + outlier.astype(int)
     d = d.sort_values(["Risk_Score", "Anomaly_Score"], ascending=False)
