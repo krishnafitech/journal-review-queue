@@ -27,4 +27,4 @@ jobs:
           diff demo_check/journals.csv docs/demo/journals.csv
           diff demo_check.txt docs/demo/demo_output.txt
       - name: Benchmark runs
-        run: python bench/benchmark.py --seeds 2
+        run: python bench/benchmark.py --seeds 2 --supervised

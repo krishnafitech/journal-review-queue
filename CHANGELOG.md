@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0 (17 Dec 2026)
+
+- New: supervised learned score. `run --history past_reviews.csv` trains a random forest on earlier months with a `Finding` column. The 2% of lines most like past findings get 2 points and their own reason.
+- New: `evaluate` command for precision and recall at k on a closed period with known findings, against largest amount first and a random sample.
+- New: `journal_queue.csv`, one row per flagged journal, riskiest first.
+- New: `--manual-sources` option.
+- Fix: the period-end revenue rule missed the third-last business day when the month ends on a Saturday or Sunday.
+- Fix: the queue changed with the row order of the input file. Lines are now put in Journal_ID and Line order before scoring, and ties sort the same way every time.
+- Fix: `manual` in lower case was not treated as manual, and `User_A ` and `user_a` were not seen as the same user.
+- Fix: an amount that is not a number became 0 without warning. It is now an error that shows the value.
+- Fix: an empty file crashed. It now gives an empty queue.
+- New tests written from the README (59 in all). Benchmark extended with the learned score; results in docs/benchmark.md. New docs/guide.md.
+- Results for the rules and the anomaly score are the same as 1.1.0 on the benchmark and the demo.
+
 ## 1.1.0 (17 Dec 2026)
 
 - New `bench/benchmark.py`: about 800 journals a month with realistic noise, 16 planted risky journals of 8 types, compared with random sampling, largest amount first, rules only and anomaly only. Results in the README.

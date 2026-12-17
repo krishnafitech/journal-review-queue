@@ -2,7 +2,7 @@
 
 Controllers cannot review every manual journal before close. Random sampling misses the risky ones, and a pure ML score is hard to explain to an auditor.
 
-Journal Review Queue ranks journal lines for review. Every flagged line has a plain reason. An Isolation Forest adds an anomaly score for lines that look unusual overall, so the queue catches patterns the rules do not name.
+Journal Review Queue ranks journal lines for review. Every flagged line has a plain reason. An Isolation Forest adds an anomaly score for lines that look unusual overall, so the queue catches patterns the rules do not name. If you have results of past reviews, a supervised model adds a learned score for journals that look like past findings.
 
 ## How it scores
 
@@ -20,47 +20,26 @@ Anomaly: the Isolation Forest marks the most unusual 5% of lines and adds 1 poin
 
 A named rule is stronger evidence than "looks unusual", so the anomaly point is smaller than any rule except round amount and blank memo. Recurring batches (more than two identical journals on one day, such as several leases at the same rent) and automated weekend runs are not flagged.
 
-Risk score = rule points + anomaly points. Weights and thresholds sit in `Settings` in `journal_review_queue/core.py`.
+Learned score (optional): if you give it past journal lines with a `Finding` column, a random forest learns what past reviews found. The 2% of lines that look most like past findings get 2 points.
+
+Risk score = rule points + anomaly points + learned points. Weights and thresholds sit in `Settings` in `journal_review_queue/core.py`.
 
 ## Benchmark
 
-The demo plants 8 risky journals and all 8 come out on top. That only shows the rules fire on what they were written for. `bench/benchmark.py` is a harder test:
+The demo plants 8 risky journals and all 8 come out on top. That only shows the rules fire on what they were written for. `bench/benchmark.py` is a harder test: about 800 journals a month with realistic noise, 16 planted risky journals of 8 types, 4 of which no rule names. Ranking is by journal.
 
-- One month of about 800 balanced journals per seed, with the noise real ledgers have: automated weekend batch runs, round rent amounts posted on the same day, a few blank memos, month-end manual accruals.
-- 16 planted risky journals per seed. 8 are of types the rules name (self-approved, period-end manual revenue, duplicate, weekend manual). 8 are of types no rule names (manual entry to a rarely used account, a user who posts nothing else that month, an expense account credited instead of debited, an amount far outside the account's range).
-- Ranking is by journal. Precision at k is the share of the top k journals that are planted.
+Held-out seeds 101-200:
 
-```
-python bench/benchmark.py --seeds 100 --start 101
-python bench/benchmark.py --seeds 100 --start 101 --legacy   # 1.0.0 behaviour
-```
+| Method | Precision@10 | Precision@20 | Recall@50 |
+|---|---|---|---|
+| Random sample | 2% | 2% | 6% |
+| Largest amount first | 20% | 12% | 18% |
+| Rules only | 91% | 49% | 62% |
+| Queue (rules + anomaly) | 80% | 43% | 82% |
+| Queue + learned, history found all types | 89% | 75% | 97% |
+| Queue + learned, history found named types only | 87% | 52% | 80% |
 
-Settings were chosen on seeds 1-30. Results below are on seeds 101-200, which were not used to choose them.
-
-| Method | Precision@10 | Precision@20 | Precision@50 | Recall@50 |
-|---|---|---|---|---|
-| Random sample | 2% | 2% | 2% | 6% |
-| Largest amount first | 20% | 12% | 6% | 18% |
-| Rules only | 91% | 49% | 20% | 62% |
-| Anomaly score only | 28% | 25% | 19% | 60% |
-| Queue 1.1.0 (rules + anomaly) | 80% | 43% | 26% | 82% |
-| Queue 1.0.0 | 14% | 25% | 15% | 47% |
-
-Share of each planted type in the top 50 journals:
-
-| Method | Self approved | Period end revenue | Duplicate | Weekend manual | Rare account | New user | Reversed sign | Extreme amount |
-|---|---|---|---|---|---|---|---|---|
-| Rules only | 100% | 100% | 100% | 100% | 5% | 4% | 4% | 82% |
-| Anomaly score only | 13% | 82% | 8% | 94% | 76% | 57% | 56% | 90% |
-| Queue 1.1.0 | 100% | 100% | 100% | 100% | 68% | 48% | 50% | 92% |
-| Queue 1.0.0 | 90% | 100% | 4% | 66% | 16% | 12% | 11% | 74% |
-
-What this shows:
-
-- In 1.0.0 the top of the queue was full of recurring rent entries flagged as duplicates and round amounts. Only 14% of the top 10 journals were planted.
-- For the first 10 journals, rules alone are a little better than the queue (91% against 80%). The queue earns its place further down: it finds about half of the risks no rule names, where rules alone find almost none.
-- The anomaly score alone finds more of the unnamed types than the queue (76% against 68% for rare accounts). The queue gives up some of that to keep every named risk at the top.
-- This is synthetic data. The planted types and the noise are my assumptions about a ledger. Run it on closed periods with known findings before trusting the numbers.
+The learned score helps when past reviews covered the risks you care about. When past reviews only caught the named types, it adds little and finds fewer of the new types. It learns what reviewers found before; it does not find new kinds of risk. This is synthetic data. Full results, the setup and the limits are in [docs/benchmark.md](docs/benchmark.md).
 
 ## Install
 
@@ -86,17 +65,33 @@ journal-review-queue run --journals journals.csv --out outputs --top 50
 
 Input columns: `Journal_ID, Line, Posted_Date, Ledger_Account, Amount, Source, Created_By, Approved_By, Memo`.
 
-Use `--revenue-prefix` if revenue accounts do not start with 4 (for example `--revenue-prefix 4,7`).
+Use `--revenue-prefix` if revenue accounts do not start with 4 (for example `--revenue-prefix 4,7`), and `--manual-sources` if your manual entries have other source names.
 
 Output:
 
 - `review_queue.csv`: flagged lines, riskiest first, with rule points, anomaly score, risk score and reasons
+- `journal_queue.csv`: one row per flagged journal, riskiest first
 - `summary.md`: counts and the top lines
+
+With past review results (same columns plus `Finding`):
+
+```
+journal-review-queue run --journals journals.csv --history past_reviews.csv --out outputs
+```
+
+To measure precision at k on a closed period where the findings are known:
+
+```
+journal-review-queue evaluate --journals closed_month.csv --k 10,20,50
+```
+
+Details, options and tuning: [docs/guide.md](docs/guide.md).
 
 ## Known limits
 
 - Rule weights and thresholds are starting values. Tune them on your own closed periods.
 - The anomaly score marks unusual lines, not wrong lines. Every flag still needs a reviewer.
+- The learned score only knows what past reviews found. It is as good as the history it is given.
 - It is a review aid. It does not replace journal approval controls.
 
 ## Tests

@@ -24,6 +24,13 @@ lease amounts, a few blank memos, and month-end manual accruals.
 Planted amounts are drawn from the normal range and are not rounded, unless the type
 itself is about the amount, so the round-amount rule gets no free hits.
 
+Supervised mode is tested with a history of 12 earlier months (seeds 1001-1012) whose
+review results are known, in two cases:
+
+  all types    past reviews found every planted journal
+  named only   past reviews found only the 4 rule-named types; the 4 unnamed types were
+               missed, so they are labelled as clean in the history
+
 Ranking is at journal level: a journal's score is the highest score of its lines.
 Metrics: precision at k (share of the top k journals that are planted) and recall at k
 (share of planted journals in the top k), averaged over seeds.
@@ -38,7 +45,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from journal_review_queue.core import Settings, anomaly_scores, review_queue, rule_flags  # noqa: E402
+from journal_review_queue.core import (Settings, anomaly_scores, model_features, prepare,  # noqa: E402
+                                       review_queue, rule_flags, train)
 
 EXPENSE = ["5000 Cost of Sales", "6100 Salaries", "6200 Travel", "6300 Software", "6400 Rent"]
 REVENUE = ["4000 Revenue", "4100 Services Revenue"]
@@ -162,7 +170,32 @@ def journal_rank(line_scores: pd.Series, df: pd.DataFrame, tiebreak: pd.Series |
     return g.sort_values(["s", "t"], ascending=False).index.tolist()
 
 
-def methods(df: pd.DataFrame, seed: int, settings: Settings):
+HISTORY_SEEDS = range(1001, 1013)
+
+
+def history(labelled_types) -> pd.DataFrame:
+    """Earlier months with a Finding column. Months are moved back so each seed is its own month."""
+    parts = []
+    for i, seed in enumerate(HISTORY_SEEDS):
+        df, labels = make_month(seed)
+        df["Posted_Date"] = df["Posted_Date"] - pd.DateOffset(months=len(HISTORY_SEEDS) - i)
+        df["Journal_ID"] = f"H{seed}-" + df["Journal_ID"]
+        found = {f"H{seed}-" + j for j, lab in labels.items() if lab in labelled_types}
+        df["Finding"] = df["Journal_ID"].isin(found).astype(int)
+        parts.append(df)
+    return pd.concat(parts, ignore_index=True)
+
+
+def models(settings: Settings) -> dict:
+    return {"all types": train(history(NAMED + UNNAMED), settings),
+            "named only": train(history(NAMED), settings)}
+
+
+def _aligned(q: pd.DataFrame, df: pd.DataFrame, col: str) -> pd.Series:
+    return q.set_index(["Journal_ID", "Line"]).loc[list(zip(df["Journal_ID"], df["Line"])), col]
+
+
+def methods(df: pd.DataFrame, seed: int, settings: Settings, trained: dict | None = None):
     rng = np.random.default_rng(seed + 99)
     out = {}
     out["Random sample"] = list(rng.permutation(df["Journal_ID"].unique()))
@@ -173,19 +206,27 @@ def methods(df: pd.DataFrame, seed: int, settings: Settings):
     out["Rules only"] = journal_rank(points, df, pd.Series(score))
     out["Anomaly score only"] = journal_rank(pd.Series(score), df)
     q, _ = review_queue(df, settings)
-    out["Queue (rules + anomaly)"] = journal_rank(q.set_index(["Journal_ID", "Line"]).loc[
-        list(zip(df["Journal_ID"], df["Line"])), "Risk_Score"], df,
-        q.set_index(["Journal_ID", "Line"]).loc[list(zip(df["Journal_ID"], df["Line"])), "Anomaly_Score"])
+    out["Queue (rules + anomaly)"] = journal_rank(_aligned(q, df, "Risk_Score"), df, _aligned(q, df, "Anomaly_Score"))
+    for name, model in (trained or {}).items():
+        learned = model.classifier.predict_proba(model_features(prepare(df), settings))[:, 1]
+        learned = pd.Series(learned, index=prepare(df).set_index(["Journal_ID", "Line"]).index)
+        learned = learned.loc[list(zip(df["Journal_ID"], df["Line"]))]
+        out[f"Learned score only ({name})"] = journal_rank(learned, df)
+        q, _ = review_queue(df, settings, model)
+        out[f"Queue + learned ({name})"] = journal_rank(_aligned(q, df, "Risk_Score"), df,
+                                                        _aligned(q, df, "Learned_Score"))
     return out
 
 
-def evaluate(seeds: int, ks=(10, 20, 50), settings: Settings | None = None, start: int = 1):
+def evaluate(seeds: int, ks=(10, 20, 50), settings: Settings | None = None, start: int = 1,
+             supervised: bool = False):
     s = settings or Settings()
+    trained = models(s) if supervised else None
     res: dict[str, dict] = {}
     by_type: dict[str, dict[str, list]] = {}
     for seed in range(start, start + seeds):
         df, labels = make_month(seed)
-        for name, ranking in methods(df, seed, s).items():
+        for name, ranking in methods(df, seed, s, trained).items():
             r = res.setdefault(name, {k: [] for k in ks})
             for k in ks:
                 hits = sum(j in labels for j in ranking[:k])
@@ -202,11 +243,18 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=30)
     ap.add_argument("--start", type=int, default=1, help="first seed")
     ap.add_argument("--legacy", action="store_true", help="1.0.0 rule behaviour, for comparison")
+    ap.add_argument("--supervised", action="store_true", help="also train on 12 months of past review results")
+    ap.add_argument("--learned-share", type=float, default=None)
+    ap.add_argument("--learned-points", type=float, default=None)
     a = ap.parse_args()
     ks = (10, 20, 50)
     st = (Settings(weekend_manual_only=False, duplicate_manual_only=False, duplicate_max_group=0,
                    anomaly_share=0.02, anomaly_points=2.0) if a.legacy else Settings())
-    res, by_type, planted = evaluate(a.seeds, ks, st, a.start)
+    if a.learned_share is not None:
+        st.learned_share = a.learned_share
+    if a.learned_points is not None:
+        st.learned_points = a.learned_points
+    res, by_type, planted = evaluate(a.seeds, ks, st, a.start, a.supervised)
     print(f"Seeds {a.start}-{a.start + a.seeds - 1}{' (1.0.0 rules)' if a.legacy else ''}. About 800 journals a month, {planted} planted risky journals each.\n")
     print("| Method | " + " | ".join(f"Precision@{k}" for k in ks) + " | Recall@50 |")
     print("|---|" + "---|" * (len(ks) + 1))
