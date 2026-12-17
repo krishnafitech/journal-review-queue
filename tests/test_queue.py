@@ -44,8 +44,8 @@ def test_planted_lines_rank_at_the_top():
     df = synthetic_data()
     queue, _ = review_queue(df)
     planted = set(df.loc[df["Planted"] != "", "Journal_ID"])
-    top = set(queue.head(15)["Journal_ID"])
-    assert len(planted & top) >= len(planted) - 1
+    top_journals = list(dict.fromkeys(queue["Journal_ID"]))[:8]
+    assert set(top_journals) == planted
     assert queue.loc[0, "Planted"] == "self approved revenue at period end"
 
 
@@ -71,3 +71,37 @@ def test_cli(tmp_path):
     assert main(["run", "--journals", str(tmp_path / "journals.csv"), "--out", str(tmp_path / "o")]) == 0
     q = pd.read_csv(tmp_path / "o" / "review_queue.csv")
     assert len(q) > 0 and "Reasons" in q.columns
+
+
+def test_weekend_batch_run_is_not_flagged():
+    f = flags_for([line(Posted_Date=pd.Timestamp("2026-06-13"), Source="Integration",
+                        Created_By="integration", Approved_By="auto"),
+                   line(Journal_ID="JE-2", Posted_Date=pd.Timestamp("2026-06-13"))])
+    assert f["weekend_posting"].tolist() == [False, True]
+
+
+def test_recurring_batch_is_not_a_duplicate():
+    # Five leases at the same rent on the same day: a recurring batch, not a double post.
+    rows = [line(Journal_ID=f"JE-{i}", Ledger_Account="6400 Rent", Amount=150000.0) for i in range(5)]
+    assert not flags_for(rows)["possible_duplicate"].any()
+
+
+def test_integration_pair_is_not_a_duplicate():
+    rows = [line(Journal_ID="JE-1", Source="Integration"), line(Journal_ID="JE-2", Source="Integration")]
+    assert not flags_for(rows)["possible_duplicate"].any()
+
+
+def test_demo_journals_balance():
+    df = synthetic_data()
+    assert (df.groupby("Journal_ID")["Amount"].sum().round(2) == 0).all()
+
+
+def test_legacy_settings_reproduce_1_0_0_rules():
+    rows = [line(Journal_ID=f"JE-{i}", Source="Integration", Amount=150000.0) for i in range(3)]
+    old = Settings(weekend_manual_only=False, duplicate_manual_only=False, duplicate_max_group=0)
+    assert rule_flags(pd.DataFrame(rows), old)["possible_duplicate"].all()
+
+
+def test_demo_journals_use_two_different_accounts():
+    df = synthetic_data()
+    assert (df.groupby("Journal_ID")["Ledger_Account"].nunique() == 2).all()
