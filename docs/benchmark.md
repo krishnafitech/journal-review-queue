@@ -58,7 +58,7 @@ For comparison, the 1.0.0 rules on the same seeds reach 14% precision at 10 and 
 - Without history, the queue (rules plus anomaly score) puts 80% planted journals in its top 10 and finds 82% of them in the top 50. Rules alone are better in the top 10 (91%) but find almost none of the types no rule names.
 - With history that covers every type, the learned score helps a lot: recall at 50 goes from 82% to 97%, and precision at 20 from 43% to 75%.
 - With history that only covers the named types, the learned score adds little: recall at 50 goes from 82% to 80%, and the share of reversed-sign entries found drops from 50% to 32%. The model learns what past reviewers found, so it pushes those types up and the unnamed types down. It does not find new kinds of risk. The anomaly score is still what does that.
-- The learned score alone, trained on named types only, finds 38% or fewer of each unnamed type. Do not use it without the rules and the anomaly score.
+- The learned score alone, trained on named types only, finds 42% or fewer of each unnamed type. Do not use it without the rules and the anomaly score.
 
 ## Limits
 
