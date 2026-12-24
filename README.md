@@ -109,4 +109,6 @@ python -m pytest -q
 
 ## License
 
-MIT
+Copyright (c) 2026 Krishna Singh. All rights reserved.
+
+You may read this code and run it for your own learning and evaluation. You may not redistribute it, sell it or reuse it in other software without written permission. See [LICENSE](LICENSE).

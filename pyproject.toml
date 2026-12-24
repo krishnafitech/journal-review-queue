@@ -7,7 +7,7 @@ name = "journal-review-queue"
 version = "1.2.0"
 description = "Rank journal lines for review with plain reasons and an anomaly score"
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "Proprietary" }
 requires-python = ">=3.10"
 dependencies = ["pandas>=2.0", "numpy>=1.24", "scikit-learn>=1.3"]
 
