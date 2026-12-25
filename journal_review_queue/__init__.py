@@ -2,4 +2,4 @@
 from .core import Settings, journal_queue, precision_at_k, review_queue, summarize, train
 
 __all__ = ["Settings", "journal_queue", "precision_at_k", "review_queue", "summarize", "train"]
-__version__ = "1.2.0"
+__version__ = "1.3.0"

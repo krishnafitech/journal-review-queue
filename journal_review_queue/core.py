@@ -5,6 +5,7 @@ unusual overall. If past review results are given, a supervised model adds a
 learned score for journals that look like past findings. The final risk score
 is rule points plus the anomaly and learned points.
 """
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -16,16 +17,37 @@ REQUIRED = ["Journal_ID", "Line", "Posted_Date", "Ledger_Account", "Amount",
 
 DEFAULT_WEIGHTS = {
     "self_approved": 3,
+    "paid_twice": 3,
+    "same_reference": 3,
+    "unusual_approver": 3,
+    "wrong_side": 3,
+    "split_amounts": 3,
+    "unusual_pair": 3,
+    "unusual_account_for_user": 3,
+    "rare_user": 2,
+    "large_for_account": 3,
     "period_end_manual_revenue": 3,
-    "possible_duplicate": 2,
+    "possible_duplicate": 3,
     "large_manual": 2,
     "weekend_posting": 2,
     "round_amount": 1,
     "missing_memo": 1,
 }
 
+# Broken controls count in full, however many there are.
+ALWAYS_FULL = ("self_approved", "paid_twice", "same_reference")
+
 REASONS = {
     "self_approved": "Created and approved by the same user",
+    "paid_twice": "Same account and amount as another journal some days apart",
+    "same_reference": "Same account and memo number as another journal, with nearly the same amount",
+    "unusual_approver": "The approver hardly ever approves journals in this file",
+    "wrong_side": "Debit and credit are the other way round for this account",
+    "split_amounts": "Several similar large entries by the same user within a few days",
+    "unusual_pair": "These two accounts are hardly ever used together",
+    "unusual_account_for_user": "This user hardly ever posts to this account",
+    "rare_user": "This user posts almost nothing in this file",
+    "large_for_account": "Amount far above what is usual for this account",
     "period_end_manual_revenue": "Manual revenue entry in the last days of the period",
     "possible_duplicate": "Same account, amount and date as another journal",
     "large_manual": "Manual amount above the large-entry threshold",
@@ -33,6 +55,12 @@ REASONS = {
     "round_amount": "Large round amount",
     "missing_memo": "No memo",
 }
+
+
+# Words that explain an entry on the other side, or a payment for more than a month. They take the point off
+# "wrong side", "unusual pair" and "large for account" lines, and leave a smaller one.
+REVERSAL = re.compile(r"\b(?:revers|correct|refund|credit note|cancel|write.?off|reclass)", re.I)
+LONG_PERIOD = re.compile(r"\b(?:full year|annual|yearly|quarter|half.?year)", re.I)
 
 
 @dataclass
@@ -50,6 +78,22 @@ class Settings:
     weekend_manual_only: bool = True  # automated weekend batch runs are not flagged
     duplicate_manual_only: bool = True  # a duplicate needs at least one manual line in the group
     duplicate_max_group: int = 2      # more identical journals than this is a recurring batch
+    paid_twice_days: int = 35         # the same account and amount within this many days
+    reference_band: float = 0.05      # the same memo number and an amount this close is a possible second payment
+    rare_approver_max: int = 2        # an approver of this many manual journals or fewer is unusual ...
+    approver_min_journals: int = 20   # ... when some other approver has this many
+    split_count: int = 3              # this many similar entries of one user on one account ...
+    split_days: int = 4               # ... within this many days
+    split_band: float = 0.2           # ... with amounts this close to each other
+    approval_limit: float = 0.0       # if given, only amounts from 80% of this limit up to the limit count as parts
+    split_min_ratio: float = 1.5      # ... each this many times the usual amount of the account
+    side_share: float = 0.85          # an account has a usual side when this share of its lines is on it
+    pair_max: int = 2                 # a pair of accounts seen in this many journals or fewer is unusual
+    user_min_journals: int = 8        # users with fewer manual journals than this have no usual accounts yet
+    rare_user_max: int = 2            # a user with this many manual journals or fewer posts almost nothing
+    account_z: float = 2.5            # robust z-score of the amount within its account
+    explained_share: float = 0.4      # share of the points that stays when the memo explains the entry
+    common_after: int = 8             # a rule that hits more journals than this counts less, in proportion
     learned_share: float = 0.02      # share of lines the learned model marks as like past findings
     learned_points: float = 2.0       # added when the line is in the top learned_share
     seed: int = 0
@@ -99,6 +143,95 @@ def business_days_after(dates):
     return np.busday_count(day_after, after_month_end)
 
 
+def _twin_on_purpose(a, b):
+    """'Rent site A' and 'Rent site B': the same memo but for one word that is not a number."""
+    x, y = a.casefold().split(), b.casefold().split()
+    differ = [(i, j) for i, j in zip(x, y) if i != j]
+    return len(x) == len(y) > 1 and len(differ) == 1 and not any(c.isdigit() for c in "".join(differ[0]))
+
+
+def pattern_flags(d, manual, memo, s):
+    """Rules that compare a line with the rest of the file: other days, the usual side, pair, user and size."""
+    names = ["paid_twice", "same_reference", "unusual_approver", "wrong_side", "split_amounts", "unusual_pair", "unusual_account_for_user", "rare_user",
+             "large_for_account"]
+    out = pd.DataFrame(False, index=d.index, columns=names)
+    if d.empty:
+        return out
+    account, user, jid = d["Ledger_Account"].astype(str), _key(d["Created_By"]), d["Journal_ID"]
+    size, day = d["Amount"].abs(), d["Posted_Date"]
+    log = np.log(size.clip(lower=1.0))
+
+    # The same account and signed amount on another day. More than two of them is a recurring entry.
+    same = d.groupby(["Ledger_Account", "Amount"])
+    two = (same["Journal_ID"].transform("nunique") == 2) & (d["Amount"] != 0) & manual.groupby([d["Ledger_Account"], d["Amount"]]).transform("any")
+    apart = (same["Posted_Date"].transform("max") - same["Posted_Date"].transform("min")).dt.days
+    out["paid_twice"] = two & (apart > 0) & (apart <= s.paid_twice_days)
+
+    # The same number in the memo and nearly, but not exactly, the same amount.
+    number = memo.str.extract(r"(\d{4,})", expand=False)
+    known = d[number.notna() & (d["Amount"] != 0)].assign(n=number, m=manual)
+    for _, g in known.groupby(["Ledger_Account", "n"]):
+        if g["Journal_ID"].nunique() != 2 or not g["m"].any():
+            continue
+        low, high = g["Amount"].abs().min(), g["Amount"].abs().max()
+        if low < high <= low * (1 + s.reference_band) and np.sign(g["Amount"]).nunique() == 1 \
+                and (g["Posted_Date"].max() - g["Posted_Date"].min()).days <= s.paid_twice_days:
+            out.loc[g.index, "same_reference"] = True
+
+    # Somebody signs who never signs otherwise.
+    approver = _key(d["Approved_By"])
+    signed = d[manual & (approver != "") & (approver != user)].groupby(approver)["Journal_ID"].nunique()
+    if len(signed) and signed.max() >= s.approver_min_journals:
+        out["unusual_approver"] = manual & (approver != user) & (approver.map(signed).fillna(99) <= s.rare_approver_max)
+
+    # Accounts that are nearly always on one side.
+    debit = (d["Amount"] > 0).groupby(account).transform("mean")
+    lines = account.groupby(account).transform("size")
+    usual_side = np.where(debit >= s.side_share, 1, np.where(debit <= 1 - s.side_share, -1, 0))
+    out["wrong_side"] = manual & (lines >= 10) & (usual_side != 0) & (np.sign(d["Amount"]) == -usual_side)
+
+    # Pairs of accounts in small journals.
+    small = jid.groupby(jid).transform("nunique").eq(1) & (jid.groupby(jid).transform("size") <= 4)
+    plus, minus = d[small & (d["Amount"] > 0)], d[small & (d["Amount"] < 0)]
+    pairs = plus[["Journal_ID", "Ledger_Account"]].merge(minus[["Journal_ID", "Ledger_Account"]], on="Journal_ID")
+    if len(pairs):
+        key = [tuple(sorted(p)) for p in zip(pairs["Ledger_Account_x"].astype(str), pairs["Ledger_Account_y"].astype(str))]
+        pairs = pairs.assign(pair=key).drop_duplicates(["Journal_ID", "pair"])
+        seen = pairs["pair"].map(pairs["pair"].value_counts())
+        used = account.groupby(account).apply(lambda a: jid[a.index].nunique())
+        busy = pairs["pair"].map(lambda p: max(used[p[0]], used[p[1]]) >= 10)
+        out["unusual_pair"] = manual & jid.isin(set(pairs.loc[(seen <= s.pair_max) & busy, "Journal_ID"]))
+
+    # Who posts what by hand.
+    who = d[manual].assign(u=user[manual])
+    per_user = who.groupby("u")["Journal_ID"].nunique()
+    on_account = who.groupby(["u", "Ledger_Account"])["Journal_ID"].nunique()
+    total = user.map(per_user).fillna(0)
+    here = pd.Series([on_account.get((u, a), 0) for u, a in zip(user, d["Ledger_Account"])], index=d.index)
+    out["unusual_account_for_user"] = manual & (total >= s.user_min_journals) & (here == 1)
+    out["rare_user"] = manual & (user != "") & (total <= s.rare_user_max) & (len(per_user) > 1) & (per_user.max() >= s.user_min_journals)
+
+    # Size within the account.
+    middle = log.groupby(account).transform("median")
+    spread = ((log - middle).abs().groupby(account).transform("median") * 1.4826).clip(lower=0.2)
+    # Payables or accrued liabilities take amounts of every size, so only the least used account of a journal counts.
+    specific = lines == lines.groupby(jid).transform("min")
+    out["large_for_account"] = manual & specific & (lines >= 10) & (log - middle > s.account_z * spread)
+
+    # One purchase in several parts: similar, not equal, all well above the usual amount of the account.
+    below = size.between(0.8 * s.approval_limit, s.approval_limit) if s.approval_limit else True
+    big = d[manual & (log - middle > np.log(s.split_min_ratio)) & (d["Amount"] > 0) & below].assign(u=user)
+    for _, g in big.groupby(["u", "Ledger_Account"]):
+        if g["Journal_ID"].nunique() < s.split_count:
+            continue
+        for i in g.index:
+            near = g[((g["Posted_Date"] - day[i]).dt.days.between(0, s.split_days - 1))
+                     & (g["Amount"].between(d["Amount"][i] * (1 - s.split_band), d["Amount"][i] * (1 + s.split_band)))]
+            if near["Journal_ID"].nunique() >= s.split_count and near["Amount"].nunique() > 1:
+                out.loc[jid.isin(near["Journal_ID"]) , "split_amounts"] = True
+    return out
+
+
 def rule_flags(df, s):
     """Return a boolean DataFrame, one column per rule."""
     d = df
@@ -116,6 +249,12 @@ def rule_flags(df, s):
         duplicate &= journals_per_key <= s.duplicate_max_group
     if s.duplicate_manual_only:
         duplicate &= manual_in_group
+    memo = d["Memo"].fillna("").astype(str).str.strip()
+    # One person who enters "site A" and "site B" with the same amount does it on purpose.
+    for _, g in d[duplicate].groupby(dup_key):
+        a, b = g.index[0], g.index[-1]
+        if len(g) == 2 and _key(d["Created_By"])[a] == _key(d["Created_By"])[b] and _twin_on_purpose(memo[a], memo[b]):
+            duplicate[[a, b]] = False
     weekend = date.dt.day_of_week >= 5
     if s.weekend_manual_only:
         weekend &= manual
@@ -123,7 +262,7 @@ def rule_flags(df, s):
     manual_amounts = amount[manual]
     large_cut = manual_amounts.quantile(s.large_manual_quantile) if len(manual_amounts) else np.inf
 
-    memo = d["Memo"].fillna("").astype(str).str.strip()
+    patterns = pattern_flags(d, manual, memo, s)
     return pd.DataFrame({
         "self_approved": (_key(d["Created_By"]) == _key(d["Approved_By"])) & (_key(d["Created_By"]) != "") & manual,
         "period_end_manual_revenue": manual & revenue & (bdays_left < s.period_end_days),
@@ -132,7 +271,34 @@ def rule_flags(df, s):
         "weekend_posting": weekend,
         "round_amount": (amount >= s.round_min) & (np.mod(amount, s.round_unit) == 0),
         "missing_memo": memo == "",
-    }, index=d.index)
+        **{k: patterns[k] for k in patterns},
+    }, index=d.index)[list(DEFAULT_WEIGHTS)]
+
+
+def _weak_twins(df, s):
+    """Round amounts come back by themselves, in accruals for example. Without a shared number in the memo they prove little."""
+    round_ = (df["Amount"].abs() >= s.round_min) & (np.mod(df["Amount"].abs(), s.round_unit) == 0)
+    weak = pd.Series(False, index=df.index)
+    for _, g in df[round_].groupby(["Ledger_Account", "Amount"]):
+        numbers = g.groupby("Journal_ID")["Memo"].first().fillna("").astype(str).map(lambda m: set(re.findall(r"\d{3,}", m)))
+        shared = set.intersection(*numbers) if len(numbers) > 1 else set()
+        weak[g.index] = not shared
+    return weak
+
+
+def rule_points(df, flags, s):
+    """Points for each line. A rule that hits many journals, or an entry that the memo explains, counts less."""
+    memo = df["Memo"].fillna("").astype(str)
+    reverses, long_period = memo.str.contains(REVERSAL), memo.str.contains(LONG_PERIOD)
+    weak = _weak_twins(df, s)
+    points = pd.Series(0.0, index=df.index)
+    for rule, weight in s.weights.items():
+        explained = {"wrong_side": reverses, "unusual_pair": reverses, "large_for_account": long_period,
+                     "large_manual": long_period, "paid_twice": weak, "possible_duplicate": weak}.get(rule, pd.Series(False, index=df.index))
+        journals = df.loc[flags[rule] & ~explained, "Journal_ID"].nunique()
+        share = s.common_after / journals if s.common_after and journals > s.common_after and rule not in ALWAYS_FULL else 1.0
+        points += flags[rule] * weight * np.where(explained, min(share, s.explained_share), share)
+    return points
 
 
 def line_features(df, s):
@@ -223,7 +389,7 @@ def review_queue(journals, settings=None, model=None):
     d = prepare(journals)
     flags = rule_flags(d, s)
     score, outlier = anomaly_scores(d, s)
-    points = sum(flags[k].astype(int) * w for k, w in s.weights.items())
+    points = rule_points(d, flags, s)
     risk = points + s.anomaly_points * outlier + s.anomaly_weight * score
 
     learned_hit = np.zeros(len(d), dtype=bool)
@@ -242,7 +408,7 @@ def review_queue(journals, settings=None, model=None):
         if is_learned:
             parts.append("Like past review findings (learned score)")
         reasons.append("; ".join(parts))
-    d["Rule_Points"] = points
+    d["Rule_Points"] = points.round(2)
     d["Anomaly_Score"] = np.asarray(score).round(3)
     d["Risk_Score"] = np.asarray(risk, dtype=float).round(2)
     d["Reasons"] = reasons

@@ -5,7 +5,7 @@ This page records how well the queue ranks risky journals on synthetic data, and
 ## Setup
 
 - One month of about 800 balanced journals per seed, with noise that real ledgers have: automated weekend batch runs, round rent amounts posted on the same day, a few blank memos, month-end manual accruals.
-- 16 planted risky journals per seed, 2 of each of 8 types. 4 types are ones the rules name (self approved, period-end manual revenue, duplicate, weekend manual). 4 are types no rule names (manual entry to a rarely used account, a user who posts nothing else that month, an expense account credited instead of debited, an amount far outside the account's range).
+- 16 planted risky journals per seed, 2 of each of 8 types. 4 types are ones the rules name (self approved, period-end manual revenue, duplicate, weekend manual). 4 are types that no rule named before 1.3.0 (manual entry to a rarely used account, a user who posts nothing else that month, an expense account credited instead of debited, an amount far outside the account's range).
 - Ranking is by journal. A journal's score is the highest score of its lines.
 - Precision at k is the share of the top k journals that are planted. Recall at 50 is the share of planted journals that are in the top 50.
 
@@ -29,13 +29,13 @@ python bench/benchmark.py --seeds 100 --start 101 --legacy   # 1.0.0 rules, for 
 |---|---|---|---|---|
 | Random sample | 2% | 2% | 2% | 6% |
 | Largest amount first | 20% | 12% | 6% | 18% |
-| Rules only | 91% | 49% | 20% | 62% |
+| Rules only | 76% | 69% | 32% | 100% |
 | Anomaly score only | 28% | 25% | 19% | 60% |
-| Queue (rules + anomaly) | 80% | 43% | 26% | 82% |
-| Learned score only (all types) | 91% | 68% | 31% | 95% |
-| Queue + learned (all types) | 89% | 75% | 31% | 97% |
-| Learned score only (named only) | 74% | 41% | 20% | 62% |
-| Queue + learned (named only) | 87% | 52% | 26% | 80% |
+| Queue (rules + anomaly) | 77% | 73% | 32% | 100% |
+| Learned score only (all types) | 95% | 73% | 31% | 97% |
+| Queue + learned (all types) | 94% | 76% | 32% | 100% |
+| Learned score only (named only) | 68% | 37% | 17% | 54% |
+| Queue + learned (named only) | 92% | 72% | 32% | 100% |
 
 Share of each planted type found in the top 50 journals:
 
@@ -43,22 +43,22 @@ Share of each planted type found in the top 50 journals:
 |---|---|---|---|---|---|---|---|---|
 | Random sample | 6% | 5% | 6% | 7% | 4% | 6% | 6% | 7% |
 | Largest amount first | 6% | 0% | 7% | 4% | 4% | 5% | 20% | 96% |
-| Rules only | 100% | 100% | 100% | 100% | 5% | 4% | 4% | 82% |
+| Rules only | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 96% |
 | Anomaly score only | 13% | 82% | 8% | 94% | 76% | 57% | 56% | 90% |
-| Queue (rules + anomaly) | 100% | 100% | 100% | 100% | 68% | 48% | 50% | 92% |
-| Learned score only (all types) | 100% | 100% | 100% | 76% | 100% | 100% | 96% | 92% |
-| Queue + learned (all types) | 100% | 100% | 100% | 100% | 100% | 100% | 87% | 92% |
-| Learned score only (named only) | 100% | 100% | 100% | 96% | 38% | 42% | 16% | 6% |
-| Queue + learned (named only) | 100% | 100% | 100% | 100% | 68% | 53% | 32% | 87% |
+| Queue (rules + anomaly) | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 97% |
+| Learned score only (all types) | 100% | 100% | 100% | 78% | 100% | 100% | 100% | 98% |
+| Queue + learned (all types) | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 97% |
+| Learned score only (named only) | 100% | 100% | 100% | 78% | 28% | 12% | 8% | 4% |
+| Queue + learned (named only) | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 97% |
 
 For comparison, the 1.0.0 rules on the same seeds reach 14% precision at 10 and 47% recall at 50.
 
 ## What this shows
 
-- Without history, the queue (rules plus anomaly score) puts 80% planted journals in its top 10 and finds 82% of them in the top 50. Rules alone are better in the top 10 (91%) but find almost none of the types no rule names.
-- With history that covers every type, the learned score helps a lot: recall at 50 goes from 82% to 97%, and precision at 20 from 43% to 75%.
-- With history that only covers the named types, the learned score adds little: recall at 50 goes from 82% to 80%, and the share of reversed-sign entries found drops from 50% to 32%. The model learns what past reviewers found, so it pushes those types up and the unnamed types down. It does not find new kinds of risk. The anomaly score is still what does that.
-- The learned score alone, trained on named types only, finds 42% or fewer of each unnamed type. Do not use it without the rules and the anomaly score.
+- Version 1.3.0 has a rule for each of the eight types, so 100% recall at 50 says that this benchmark is used up. It no longer tells which version is better. The public benchmark in the README is harder.
+- Precision at 10 was 80% in 1.2.0 and is 77% now. More rules fire, so more honest journals get points too.
+- The learned score still helps at the top of the list: with history that covers every type, precision at 10 is 94%.
+- The learned score alone, trained on named types only, finds 28% or fewer of each unnamed type. It learns what past reviewers found and does not find new kinds of risk. Do not use it without the rules.
 
 ## Limits
 

@@ -1,35 +1,35 @@
 # Journal review queue
 
-Lines checked: 1500. Lines with at least one flag: 79.
+Lines checked: 1500. Lines with at least one flag: 80.
 Journals to review: 48.
 
 Top 25 lines:
 
 | Journal | Line | Account | Amount | Risk | Reasons |
 |---|---|---|---|---|---|
-| JE-10659 | 1 | 4000 Revenue | 850,000.00 | 8 | Created and approved by the same user; Manual revenue entry in the last days of the period; Large round amount; Unusual pattern (anomaly score) |
+| JE-10659 | 1 | 4000 Revenue | 850,000.00 | 14 | Created and approved by the same user; These two accounts are hardly ever used together; This user hardly ever posts to this account; Manual revenue entry in the last days of the period; Large round amount; Unusual pattern (anomaly score) |
+| JE-10210 | 1 | 4100 Services Revenue | 420,000.00 | 11 | These two accounts are hardly ever used together; This user hardly ever posts to this account; Manual revenue entry in the last days of the period; Large round amount; Unusual pattern (anomaly score) |
+| JE-10231 | 1 | 1200 Accounts Receivable | 2,000,000.00 | 9 | Amount far above what is usual for this account; Manual amount above the large-entry threshold; Posted on a weekend; Large round amount; Unusual pattern (anomaly score) |
+| JE-10659 | 2 | 2100 Accrued Liabilities | -850,000.00 | 8 | Created and approved by the same user; These two accounts are hardly ever used together; Large round amount; Unusual pattern (anomaly score) |
+| JE-10695 | 1 | 6100 Salaries | 500,000.00 | 8 | Created and approved by the same user; Amount far above what is usual for this account; Large round amount; Unusual pattern (anomaly score) |
+| JE-10068 | 1 | 6200 Travel | 275,000.00 | 7 | Amount far above what is usual for this account; Posted on a weekend; No memo; Unusual pattern (anomaly score) |
+| JE-10238 | 1 | 6300 Software | 6,500,000.00 | 7 | Amount far above what is usual for this account; Manual amount above the large-entry threshold; Large round amount; Unusual pattern (anomaly score) |
+| JE-10344 | 1 | 6200 Travel | 310,000.00 | 7 | Created and approved by the same user; Amount far above what is usual for this account; Large round amount |
 | JE-10231 | 2 | 2100 Accrued Liabilities | -2,000,000.00 | 6 | Manual amount above the large-entry threshold; Posted on a weekend; Large round amount; Unusual pattern (anomaly score) |
-| JE-10231 | 1 | 1200 Accounts Receivable | 2,000,000.00 | 6 | Manual amount above the large-entry threshold; Posted on a weekend; Large round amount; Unusual pattern (anomaly score) |
-| JE-10210 | 1 | 4100 Services Revenue | 420,000.00 | 5 | Manual revenue entry in the last days of the period; Large round amount; Unusual pattern (anomaly score) |
-| JE-10659 | 2 | 2100 Accrued Liabilities | -850,000.00 | 5 | Created and approved by the same user; Large round amount; Unusual pattern (anomaly score) |
+| JE-10210 | 2 | 2100 Accrued Liabilities | -420,000.00 | 5 | These two accounts are hardly ever used together; Large round amount; Unusual pattern (anomaly score) |
 | JE-10695 | 2 | 2100 Accrued Liabilities | -500,000.00 | 5 | Created and approved by the same user; Large round amount; Unusual pattern (anomaly score) |
-| JE-10695 | 1 | 6100 Salaries | 500,000.00 | 5 | Created and approved by the same user; Large round amount; Unusual pattern (anomaly score) |
 | JE-10344 | 2 | 2100 Accrued Liabilities | -310,000.00 | 5 | Created and approved by the same user; Large round amount; Unusual pattern (anomaly score) |
 | JE-10068 | 2 | 2100 Accrued Liabilities | -275,000.00 | 4 | Posted on a weekend; No memo; Unusual pattern (anomaly score) |
 | JE-10238 | 2 | 2100 Accrued Liabilities | -6,500,000.00 | 4 | Manual amount above the large-entry threshold; Large round amount; Unusual pattern (anomaly score) |
-| JE-10068 | 1 | 6200 Travel | 275,000.00 | 4 | Posted on a weekend; No memo; Unusual pattern (anomaly score) |
-| JE-10238 | 1 | 6300 Software | 6,500,000.00 | 4 | Manual amount above the large-entry threshold; Large round amount; Unusual pattern (anomaly score) |
-| JE-10344 | 1 | 6200 Travel | 310,000.00 | 4 | Created and approved by the same user; Large round amount |
-| JE-10605 | 2 | 2100 Accrued Liabilities | -43,636.78 | 3 | Same account, amount and date as another journal; Unusual pattern (anomaly score) |
-| JE-10210 | 2 | 2100 Accrued Liabilities | -420,000.00 | 2 | Large round amount; Unusual pattern (anomaly score) |
-| JE-10605 | 1 | 5000 Cost of Sales | 43,636.78 | 2 | Same account, amount and date as another journal |
-| JE-10274 | 1 | 5000 Cost of Sales | 43,636.78 | 2 | Same account, amount and date as another journal |
-| JE-10274 | 2 | 2100 Accrued Liabilities | -43,636.78 | 2 | Same account, amount and date as another journal |
+| JE-10207 | 1 | 6100 Salaries | 223,151.46 | 4 | Amount far above what is usual for this account; Unusual pattern (anomaly score) |
+| JE-10605 | 2 | 2100 Accrued Liabilities | -43,636.78 | 4 | Same account, amount and date as another journal; Unusual pattern (anomaly score) |
+| JE-10605 | 1 | 5000 Cost of Sales | 43,636.78 | 3 | Same account, amount and date as another journal |
+| JE-10745 | 1 | 5000 Cost of Sales | 258,830.50 | 3 | Amount far above what is usual for this account |
+| JE-10274 | 1 | 5000 Cost of Sales | 43,636.78 | 3 | Same account, amount and date as another journal |
+| JE-10274 | 2 | 2100 Accrued Liabilities | -43,636.78 | 3 | Same account, amount and date as another journal |
 | JE-10079 | 1 | 5000 Cost of Sales | 171,543.95 | 1 | Unusual pattern (anomaly score) |
 | JE-10079 | 2 | 2100 Accrued Liabilities | -171,543.95 | 1 | Unusual pattern (anomaly score) |
 | JE-10601 | 2 | 2100 Accrued Liabilities | -1,970.98 | 1 | Unusual pattern (anomaly score) |
 | JE-10000 | 2 | 2100 Accrued Liabilities | -2,208.13 | 1 | Unusual pattern (anomaly score) |
 | JE-10104 | 1 | 6200 Travel | 1,404.53 | 1 | Unusual pattern (anomaly score) |
-| JE-10000 | 1 | 1200 Accounts Receivable | 2,208.13 | 1 | Unusual pattern (anomaly score) |
-| JE-10104 | 2 | 2100 Accrued Liabilities | -1,404.53 | 1 | Unusual pattern (anomaly score) |
 
