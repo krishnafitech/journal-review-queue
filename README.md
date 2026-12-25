@@ -73,6 +73,8 @@ journal-review-queue demo --out demo_data
 
 ## Demo output
 
+![First journals of the demo run, with points and reasons](docs/demo/output.png)
+
 `docs/demo` holds the output of `journal-review-queue demo --out docs/demo`: the synthetic input files, the reports, and `demo_output.txt` with what the command prints. All names and numbers are invented.
 
 ## Run on your file
