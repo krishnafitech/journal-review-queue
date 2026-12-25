@@ -20,6 +20,7 @@ def _settings(a):
     s.revenue_prefixes = tuple(x.strip() for x in a.revenue_prefix.split(",") if x.strip())
     if a.manual_sources:
         s.manual_sources = tuple(x.strip() for x in a.manual_sources.split(",") if x.strip())
+    s.approval_limit = a.approval_limit
     return s
 
 
@@ -47,6 +48,8 @@ def main(argv=None):
         sp.add_argument("--revenue-prefix", default="4", help="account prefix that marks revenue accounts")
         sp.add_argument("--manual-sources", default="",
                         help="Source values that mean a manual entry (default: Manual,Spreadsheet Upload)")
+        sp.add_argument("--approval-limit", type=float, default=0.0,
+                        help="amount from which a second approval is needed; finds purchases split in parts below it")
     a = p.parse_args(argv)
 
     try:

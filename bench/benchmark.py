@@ -46,7 +46,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from journal_review_queue.core import (Settings, anomaly_scores, model_features, prepare,  # noqa: E402
-                                       review_queue, rule_flags, train)
+                                       review_queue, rule_flags, rule_points, train)
 
 EXPENSE = ["5000 Cost of Sales", "6100 Salaries", "6200 Travel", "6300 Software", "6400 Rent"]
 REVENUE = ["4000 Revenue", "4100 Services Revenue"]
@@ -201,7 +201,7 @@ def methods(df: pd.DataFrame, seed: int, settings: Settings, trained: dict | Non
     out["Random sample"] = list(rng.permutation(df["Journal_ID"].unique()))
     out["Largest amount first"] = journal_rank(df["Amount"].abs(), df)
     flags = rule_flags(df, settings)
-    points = sum(flags[k].astype(int) * w for k, w in settings.weights.items())
+    points = rule_points(df, flags, settings)
     score, _ = anomaly_scores(df, settings)
     out["Rules only"] = journal_rank(points, df, pd.Series(score))
     out["Anomaly score only"] = journal_rank(pd.Series(score), df)
@@ -248,7 +248,9 @@ def main() -> None:
     ap.add_argument("--learned-points", type=float, default=None)
     a = ap.parse_args()
     ks = (10, 20, 50)
-    st = (Settings(weekend_manual_only=False, duplicate_manual_only=False, duplicate_max_group=0,
+    first_rules = {"self_approved": 3, "period_end_manual_revenue": 3, "possible_duplicate": 2, "large_manual": 2,
+                   "weekend_posting": 2, "round_amount": 1, "missing_memo": 1}
+    st = (Settings(weights=first_rules, common_after=0, explained_share=1.0, weekend_manual_only=False, duplicate_manual_only=False, duplicate_max_group=0,
                    anomaly_share=0.02, anomaly_points=2.0) if a.legacy else Settings())
     if a.learned_share is not None:
         st.learned_share = a.learned_share

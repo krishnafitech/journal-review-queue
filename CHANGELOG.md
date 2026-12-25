@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (25 Dec 2026)
+
+- New rules that compare a journal with the rest of the file: paid twice some days apart, same memo number with nearly the same amount, a purchase split in parts, debit and credit the other way round, an unusual pair of accounts, an account that is not the user's, an amount far above usual for its account, an unusual approver, and a user who posts almost nothing.
+- New option `--approval-limit` for the split rule.
+- Change: a rule that hits more than 8 journals counts less, in proportion. Weekend work at the close no longer fills the top of the queue.
+- Change: a memo such as "reversal" or "full year" lowers the points of an entry on the other side or a large amount to 40%. It does not remove the flag.
+- Change: a same-day duplicate gives 3 points (was 2). Two equal journals of one user for "site A" and "site B" are not flagged, and equal round amounts without a shared number count less.
+- New `bench/public_benchmark.py`. On the public journal review benchmark the queue finds 78% of the risks in the first 50 journals, and 1.2.0 found 15%.
+- On the older benchmark recall at 50 goes from 82% to 100% and precision at 10 falls from 80% to 77%.
+- In the demo the 8 planted journals are now in the first 9. One honest and very large salary journal ties with the last of them.
+
 ## 1.2.0 (17 Dec 2026)
 
 - New: supervised learned score. `run --history past_reviews.csv` trains a random forest on earlier months with a `Finding` column. The 2% of lines most like past findings get 2 points and their own reason.

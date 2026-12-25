@@ -31,6 +31,7 @@ journal-review-queue run --journals journals.csv --out outputs --top 50
 Options:
 
 - `--revenue-prefix 4,7` if revenue accounts start with 4 or 7
+- `--approval-limit 50000` if amounts from 50,000 on need a second approval. The split rule then looks for several entries just below it.
 - `--manual-sources "Manual,Spreadsheet Upload,Journal Import"` if your manual sources have other names
 
 Output in `outputs`:
@@ -84,6 +85,13 @@ Weights and thresholds sit in `Settings` in `journal_review_queue/core.py`:
 - `large_manual_quantile`: the large manual entry cut-off (default the 99th percentile of manual amounts)
 - `anomaly_share`, `anomaly_points`: how many lines the anomaly score marks and what it adds
 - `learned_share`, `learned_points`: the same for the learned score
+- `paid_twice_days`, `reference_band`: how far apart, and how close in amount, two payments of the same thing can be
+- `split_count`, `split_days`, `split_band`, `split_min_ratio`, `approval_limit`: what counts as a purchase in parts
+- `side_share`: from which share an account has a usual side
+- `pair_max`, `rare_approver_max`, `rare_user_max`, `user_min_journals`: what counts as hardly ever
+- `account_z`: how far above usual an amount must be for its account
+- `common_after`: a rule that hits more journals than this counts less. Set it to 0 to switch this off
+- `explained_share`: what stays of the points when the memo explains the entry
 - `duplicate_max_group`: more identical journals on one day than this is treated as a recurring batch
 
 Change one at a time and check the effect with `evaluate` on a closed period.
